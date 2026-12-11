@@ -1,0 +1,18 @@
+.env
+secrets.h
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+.venv/
+
+# Word temp/lock files and superseded report drafts (only the latest report is kept)
+~$*
+~WRL*.tmp
+
+
+# report and its figures are submitted separately
+report/*.docx
+docs/screenshots/
+docs/diagrams/
+report/

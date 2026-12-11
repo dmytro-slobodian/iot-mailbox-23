@@ -1,0 +1,74 @@
+test_events_limit_validation_and_chronological_order (tests.test_api.ApiTests.test_events_limit_validation_and_chronological_order) ... C:\Users\Dima\Downloads\Kursova_mailbox23_project\mailbox-course\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+ok
+test_latest_is_200_null_for_known_device_without_events (tests.test_api.ApiTests.test_latest_is_200_null_for_known_device_without_events) ... ok
+test_panel_is_served (tests.test_api.ApiTests.test_panel_is_served) ... ok
+test_post_command_requires_key_and_valid_action (tests.test_api.ApiTests.test_post_command_requires_key_and_valid_action) ... ok
+test_sql_injection_in_path_is_not_executed (tests.test_api.ApiTests.test_sql_injection_in_path_is_not_executed) ... ok
+test_state_shows_origin_door_and_mail (tests.test_api.ApiTests.test_state_shows_origin_door_and_mail) ... ok
+test_unknown_device_is_404_and_bad_id_is_422 (tests.test_api.ApiTests.test_unknown_device_is_404_and_bad_id_is_422) ... ok
+test_write_api_disabled_without_configured_key (tests.test_api.ApiTests.test_write_api_disabled_without_configured_key) ... ok
+test_bad_event_id_schema_and_time (tests.test_contract.EventContractTests.test_bad_event_id_schema_and_time) ... ok
+test_bad_json_nan_duplicates_and_size (tests.test_contract.EventContractTests.test_bad_json_nan_duplicates_and_size) ... ok
+test_seq_validation (tests.test_contract.EventContractTests.test_seq_validation) ... ok
+test_stale_and_future_events (tests.test_contract.EventContractTests.test_stale_and_future_events) ... ok
+test_topic_device_must_match_payload_device (tests.test_contract.EventContractTests.test_topic_device_must_match_payload_device) ... ok
+test_unknown_and_missing_fields (tests.test_contract.EventContractTests.test_unknown_and_missing_fields) ... ok
+test_unknown_unit_and_metric_rejected (tests.test_contract.EventContractTests.test_unknown_unit_and_metric_rejected) ... ok
+test_valid_event_roundtrip (tests.test_contract.EventContractTests.test_valid_event_roundtrip) ... ok
+test_value_as_text_is_rejected (tests.test_contract.EventContractTests.test_value_as_text_is_rejected) ... ok
+test_value_bool_float_and_out_of_range_rejected (tests.test_contract.EventContractTests.test_value_bool_float_and_out_of_range_rejected) ... ok
+test_ack_validation (tests.test_contract.TopicAckCommandTests.test_ack_validation) ... ok
+test_new_command_shape_and_expiry (tests.test_contract.TopicAckCommandTests.test_new_command_shape_and_expiry) ... ok
+test_time_helpers_roundtrip (tests.test_contract.TopicAckCommandTests.test_time_helpers_roundtrip) ... ok
+test_topic_parsing (tests.test_contract.TopicAckCommandTests.test_topic_parsing) ... ok
+test_boundary_min_open_is_inclusive (tests.test_policy.PolicyTests.test_boundary_min_open_is_inclusive) ... ok
+test_first_event_open_gives_baseline_only (tests.test_policy.PolicyTests.test_first_event_open_gives_baseline_only) ... ok
+test_full_cycle_creates_exactly_one_mail_event (tests.test_policy.PolicyTests.test_full_cycle_creates_exactly_one_mail_event) ... ok
+test_gap_resets_state_instead_of_inventing_event (tests.test_policy.PolicyTests.test_gap_resets_state_instead_of_inventing_event) ... ok
+test_heartbeat_same_state_is_not_an_event (tests.test_policy.PolicyTests.test_heartbeat_same_state_is_not_an_event) ... ok
+test_left_open_fires_once_and_strictly_after_limit (tests.test_policy.PolicyTests.test_left_open_fires_once_and_strictly_after_limit) ... ok
+test_left_open_flag_resets_after_close_and_cycle_still_counts (tests.test_policy.PolicyTests.test_left_open_flag_resets_after_close_and_cycle_still_counts) ... ok
+test_open_without_close_is_not_a_mail_event (tests.test_policy.PolicyTests.test_open_without_close_is_not_a_mail_event) ... ok
+test_out_of_order_detection (tests.test_policy.PolicyTests.test_out_of_order_detection) ... ok
+test_two_cycles_two_events (tests.test_policy.PolicyTests.test_two_cycles_two_events) ... ok
+test_T7_no_ack_before_deadline_gives_unknown_not_applied (tests.test_processor.CommandLifecycleTests.test_T7_no_ack_before_deadline_gives_unknown_not_applied) ... ACK_TIMEOUT 1 command(s) -> unknown
+ok
+test_ack_from_other_device_rejected (tests.test_processor.CommandLifecycleTests.test_ack_from_other_device_rejected) ... ACK device_mismatch command_id=cmd-18d0134fc79b4e3f
+ok
+test_agent_does_not_apply_expired_command_and_server_marks_expired (tests.test_processor.CommandLifecycleTests.test_agent_does_not_apply_expired_command_and_server_marks_expired) ... ok
+test_agent_ignores_repeated_command_id_and_returns_previous_result (tests.test_processor.CommandLifecycleTests.test_agent_ignores_repeated_command_id_and_returns_previous_result) ... ok
+test_duplicate_ack_is_idempotent_and_unknown_command_rejected (tests.test_processor.CommandLifecycleTests.test_duplicate_ack_is_idempotent_and_unknown_command_rejected) ... ACK duplicate_ack command_id=cmd-12ed239e86e34308
+ACK unknown_command command_id=cmd-doesnotexist
+ok
+test_late_ack_resolves_unknown_to_applied (tests.test_processor.CommandLifecycleTests.test_late_ack_resolves_unknown_to_applied) ... ACK_TIMEOUT 1 command(s) -> unknown
+ok
+test_T1_cycle_gives_one_led_on_command_after_close (tests.test_processor.MailCycleTests.test_T1_cycle_gives_one_led_on_command_after_close) ... ok
+test_T2_no_command_for_short_open_or_heartbeats (tests.test_processor.MailCycleTests.test_T2_no_command_for_short_open_or_heartbeats) ... ok
+test_T3_full_loop_with_agent_ack_then_led_off (tests.test_processor.MailCycleTests.test_T3_full_loop_with_agent_ack_then_led_off) ... ok
+test_T4_duplicate_event_id_changes_nothing (tests.test_processor.MailCycleTests.test_T4_duplicate_event_id_changes_nothing) ... ok
+test_T5_invalid_payload_is_rejected_and_state_unchanged (tests.test_processor.MailCycleTests.test_T5_invalid_payload_is_rejected_and_state_unchanged) ... REJECT kind=telemetry topic=pzir/course/mailbox-23/telemetry reason=bad_value detail='open'
+ok
+test_T6_topic_device_mismatch_is_rejected_with_reason (tests.test_processor.MailCycleTests.test_T6_topic_device_mismatch_is_rejected_with_reason) ... REJECT kind=telemetry topic=pzir/course/mailbox-23/telemetry reason=device_mismatch detail=topic=mailbox-23 payload=mailbox-99
+ok
+test_unknown_device_and_bad_topic_rejected (tests.test_processor.MailCycleTests.test_unknown_device_and_bad_topic_rejected) ... REJECT kind=telemetry topic=pzir/course/mailbox-77/telemetry reason=unknown_device detail=mailbox-77
+REJECT kind=? topic=some/other/topic reason=bad_topic detail=some/other/topic
+ok
+test_T10_restart_restores_state_and_finishes_cycle (tests.test_processor.ResilienceTests.test_T10_restart_restores_state_and_finishes_cycle) ... ok
+test_T8_broker_down_keeps_command_created_then_sends_exactly_once (tests.test_processor.ResilienceTests.test_T8_broker_down_keeps_command_created_then_sends_exactly_once) ... COMMAND_PENDING command_id=cmd-dfd0c0e2a27a4b0a (брокер недоступний, повторимо)
+COMMAND_PENDING command_id=cmd-dfd0c0e2a27a4b0a (брокер недоступний, повторимо)
+ok
+test_T9_late_event_is_flagged_and_very_old_event_rejected (tests.test_processor.ResilienceTests.test_T9_late_event_is_flagged_and_very_old_event_rejected) ... REJECT kind=telemetry topic=pzir/course/mailbox-23/telemetry reason=stale detail=age=10795s
+ok
+test_command_that_never_got_out_expires_instead_of_firing_late (tests.test_processor.ResilienceTests.test_command_that_never_got_out_expires_instead_of_firing_late) ... ok
+test_left_open_timer_raises_incident_once_without_new_events (tests.test_processor.ResilienceTests.test_left_open_timer_raises_incident_once_without_new_events) ... LEFT_OPEN device=mailbox-23 {'open_for_s': 65.0}
+ok
+test_out_of_order_event_rejected (tests.test_processor.ResilienceTests.test_out_of_order_event_rejected) ... REJECT topic=pzir/course/mailbox-23/telemetry reason=out_of_order
+ok
+test_resync_led_after_device_restart_when_mail_is_still_waiting (tests.test_processor.ResilienceTests.test_resync_led_after_device_restart_when_mail_is_still_waiting) ... REJECT kind=status topic=pzir/course/mailbox-23/status reason=bad_status_payload detail=maybe
+ok
+
+----------------------------------------------------------------------
+Ran 52 tests in 1.228s
+
+OK

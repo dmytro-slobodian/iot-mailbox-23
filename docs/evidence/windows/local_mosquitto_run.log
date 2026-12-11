@@ -1,0 +1,10 @@
+Локальний прогін 2026-11-29 (Windows 11): Mosquitto на 127.0.0.1 (без TLS) + server.processor + API.
+Пристрій — Python-двійник (tests/integration_mqtt.Device), НЕ прошивка і НЕ Wokwi: це перевірка серверної частини.
+15 циклів closed -> open -> closed; затримки пораховано за відмітками часу в SQLite (один комп'ютер, один годинник).
+
+events: 31 commands: 15 statuses: ['applied']
+publish -> received by processor: n=15 min=0 median=1 max=1 ms
+command issued -> sent (outbox tick): n=15 min=52 median=605 max=983 ms
+door closed -> ACK (applied): n=15 min=53 median=607 max=985 ms
+device offline: cmd-eb8842828a1540b8 -> unknown after 16.0 s
+state: {'door': 'closed', 'mail_waiting': True, 'mail_count': 15, 'led': 'unknown', 'data_origin': 'simulated'}

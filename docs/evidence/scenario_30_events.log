@@ -1,0 +1,111 @@
+=== ЖУРНАЛ ПРОГОНУ (прошивка sketch.ino в хост-симуляції + реальний обробник) ===
+t=    0.0s [A] status online
+t=    0.0s [A] telemetry  -> accepted ['baseline']
+t=   10.1s [A] telemetry  -> accepted ['opened']
+t=   12.1s [A] telemetry  -> accepted ['mail_event']
+t=   14.0s [A] SERVER -> пристрою доставлено led_on cmd-1e7e5e01b7454a1d
+t=   14.0s [A] LED -> ON
+t=   14.0s [A] ack applied -> ack_ok
+t=   30.0s [A] telemetry  -> accepted 6e3b1a47-c514-44ca-b617-e8dc823a1a1c
+t=   35.0s [A] telemetry  -> accepted ['opened']
+t=   37.5s [A] telemetry  -> accepted ['mail_event']
+t=   39.0s [A] SERVER -> пристрою доставлено led_on cmd-faeb66dc8ecd4174
+t=   39.0s [A] ack applied -> ack_ok
+t=   55.0s [A] telemetry  -> accepted ['opened']
+t=   57.0s [A] telemetry  -> accepted ['mail_event']
+t=   59.0s [A] SERVER -> пристрою доставлено led_on cmd-d891df92e6b6419e
+t=   59.0s [A] ack applied -> ack_ok
+t=   60.0s [A] telemetry  -> accepted 186ff63d-f949-423d-863c-1ed377c68af8
+t=   70.0s [A] SERVER -> оператор: «пошту забрано» (cmd-409c17ee58a24515)
+t=   70.0s [A] SERVER -> пристрою доставлено led_off cmd-409c17ee58a24515
+t=   70.0s [A] LED -> OFF
+t=   70.0s [A] ack applied -> ack_ok
+t=   90.0s [A] telemetry  -> accepted 1c1f7d49-e0fb-466e-b1d2-36ee95b08e89
+t=   90.0s [A] telemetry  -> accepted ['opened']
+t=   92.0s [A] telemetry  -> accepted ['mail_event']
+t=   94.0s [A] SERVER -> пристрою доставлено led_on cmd-e9be9c88a6dc4e12
+t=   94.0s [A] LED -> ON
+t=   94.0s [A] ack applied -> ack_ok
+t=  120.0s [A] telemetry  -> accepted d2a5f679-40ba-4b30-bb17-131c99553f21
+t=  120.0s [A] telemetry  -> accepted ['opened']
+t=  123.0s [A] telemetry  -> accepted ['mail_event']
+t=  125.0s [A] SERVER -> пристрою доставлено led_on cmd-b9601d1d5596470c
+t=  125.0s [A] ack applied -> ack_ok
+t=  140.0s [A] SERVER -> оператор: «пошту забрано» (cmd-6ab1b6f766be4380)
+t=  140.0s [A] SERVER -> пристрою доставлено led_off cmd-6ab1b6f766be4380
+t=  140.0s [A] LED -> OFF
+t=  140.0s [A] ack applied -> ack_ok
+t=  150.0s [B] telemetry  -> accepted 4b6c305c-ae51-4caf-b2e2-4fa7c5308d99
+t=  160.1s [B] telemetry  -> accepted ['opened']
+t=  160.1s [B] telemetry  -> те саме повідомлення вдруге: duplicate
+t=  163.1s [B] telemetry  -> accepted ['mail_event']
+t=  165.0s [B] SERVER -> пристрою доставлено led_on cmd-b852689e0c4e4e78
+t=  165.0s [B] LED -> ON
+t=  165.0s [B] ack applied -> ack_ok
+t=  175.1s [B] telemetry  -> accepted ['opened']
+t=  175.1s [B] telemetry  -> пошкоджене значення: rejected (bad_value)
+t=  175.4s [B] telemetry  -> accepted ['short_open_ignored']
+t=  180.0s [B] telemetry  -> accepted 417762fb-0513-4838-8168-8da1b17f7088
+t=  180.1s [B] telemetry  -> accepted ['opened']
+t=  180.3s [B] telemetry  -> accepted ['short_open_ignored']
+t=  185.1s [B] telemetry  -> accepted ['opened']
+t=  185.6s [B] telemetry  -> accepted ['short_open_ignored']
+t=  200.1s [B] telemetry  -> accepted ['opened']
+t=  210.0s [B] telemetry  -> accepted 93ec3065-ad96-4d40-9fe9-30ce3a76cf1a
+t=  240.0s [B] telemetry  -> accepted 534d5d11-0c21-485f-9889-094256668a94
+t=  270.0s [B] telemetry  -> accepted 77d8eb77-7b45-4b60-8249-df6183ad3609
+t=  270.1s [B] telemetry  -> accepted ['mail_event']
+t=  272.0s [B] SERVER -> пристрою доставлено led_on cmd-127822e094b041b8
+t=  272.0s [B] ack applied -> ack_ok
+t=  290.0s [B] SERVER -> оператор: «пошту забрано» (cmd-edd86676422f4dc6)
+t=  290.0s [B] SERVER -> пристрою доставлено led_off cmd-edd86676422f4dc6
+t=  290.0s [B] LED -> OFF
+t=  290.0s [B] ack applied -> ack_ok
+t=  300.0s [C] telemetry  -> accepted d6a1e5c7-d500-4309-a18c-9caa6cc7d886
+t=  310.0s [C] SERVER -> обробник перезапущено; mail_count у БД = 7
+t=  320.1s [C] telemetry  -> accepted ['opened']
+t=  322.1s [C] telemetry  -> accepted ['mail_event']
+t=  325.0s [C] SERVER -> пристрою доставлено led_on cmd-4df88238e0d44b88
+t=  325.0s [C] LED -> ON
+t=  325.0s [C] ack applied -> ack_ok
+t=  330.0s [C] SERVER -> команда cmd-1298da96734a4d3b відправлена, але до пристрою не дійшла
+t=  330.0s [C] telemetry  -> accepted 87a8a0f0-5b6b-4faa-8ee6-570e4bc8f1e8
+t=  360.0s [C] SERVER -> та сама команда доходить після закінчення терміну
+t=  360.0s [C] telemetry  -> accepted e7ed08d2-ff06-4686-b20b-57613783ea47
+t=  360.0s [C] ack expired -> ack_ok
+t=  390.0s [C] telemetry  -> ВТРАЧЕНО (обрив зв'язку)
+t=  420.0s [C] telemetry  -> ВТРАЧЕНО (обрив зв'язку)
+t=  450.0s [C] telemetry  -> ВТРАЧЕНО (обрив зв'язку)
+t=  480.0s [C] telemetry  -> ВТРАЧЕНО (обрив зв'язку)
+t=  510.0s [C] telemetry  -> accepted ['gap_rebaseline']
+t=  540.0s [C] telemetry  -> accepted 12d489b6-c482-4d74-91c1-757a500efcb6
+t=  540.0s [C] telemetry  -> accepted ['opened']
+t=  542.0s [C] telemetry  -> accepted ['mail_event']
+t=  545.0s [C] SERVER -> пристрою доставлено led_on cmd-1e51f143ce50430f
+t=  545.0s [C] ack applied -> ack_ok
+t=  570.0s [C] telemetry  -> accepted 03f93e2c-df6b-424f-9741-e7ea8737f10d
+t=  600.0s [C] telemetry  -> accepted 3ab2a006-fe1c-4f36-8122-5738d6f94483
+
+=== ПІДСУМОК ЗА РЕЖИМАМИ ===
+режим             подій від прошивки            accepted   втрачено в мережі    дубль (ін'єкція)  пошкоджене (ін'єкц      дія:mail_event  дія:short_open_ign  дія:gap_rebaseline         ACK:applied         ACK:expired
+A норма                           15                  15                   0                   0                   0                   5                   0                   0                   7                   0
+B збій                            15                  15                   0                   1                   1                   2                   3                   0                   3                   0
+C відновлення                     15                  11                   4                   0                   0                   2                   0                   1                   2                   1
+разом                             45                  41                   4                   1                   1                   9                   3                   1                  12                   1
+інциденти: {'mail_event': 9, 'gap_rebaseline': 1, 'left_open': 1, 'short_open_ignored': 3, 'baseline': 1};  події в БД: 41;  mail_count: 9
+
+=== ПЕРЕВІРКИ ===
+[OK ] подій від прошивки не менше 30  (45)
+[OK ] усі доставлені події прийняті (крім навмисних дубля й пошкодженого)  (прийнято 41, втрачено 4)
+[OK ] кількість mail_event = 9 (5 + 2 + 2 цикли)  (9)
+[OK ] 3 короткі відчинення (< 1000 мс) проігноровано, подій «пошта» не створено  (3)
+[OK ] відчинено 70 с -> один інцидент left_open  ({'mail_event': 9, 'gap_rebaseline': 1, 'left_open': 1, 'short_open_ignored': 3, 'baseline': 1})
+[OK ] повторна доставка QoS 1 -> duplicate, зміни стану немає
+[OK ] пошкоджене повідомлення відхилено, стан не змінено
+[OK ] обрив зв'язку -> gap_rebaseline без вигаданої події  (1)
+[OK ] лічильник пошти після перезапуску обробника збережено й дорівнює 9  (9)
+[OK ] команда без доставки пройшла через unknown
+[OK ] запізнілий ACK уточнив unknown -> expired  (expired)
+[OK ] кількість записів у БД = кількість прийнятих подій  (41 vs 41)
+
+Підсумок: 12/12 перевірок пройдено

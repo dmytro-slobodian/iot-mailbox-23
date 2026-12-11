@@ -1,0 +1,29 @@
+2026-11-27 22:22:31,273 INFO processor EVENT event_id=83f3e1d5-9096-4854-9688-3418524ed58a device=mailbox-23 value=0 late=False actions=['baseline']
+2026-11-27 22:22:31,274 INFO processor EVENT event_id=c025bfb1-f652-4f42-813f-a58a0c284cd4 device=mailbox-23 value=1 late=False actions=['opened']
+2026-11-27 22:22:31,274 INFO processor MAIL_EVENT device=mailbox-23 event_id=9f78bd71-c63c-4ccc-bb57-1778eca4ce37 duration_ms=3000 -> command_id=cmd-9428e0894ab645d2
+2026-11-27 22:22:31,274 INFO processor EVENT event_id=9f78bd71-c63c-4ccc-bb57-1778eca4ce37 device=mailbox-23 value=0 late=False actions=['mail_event']
+2026-11-27 22:22:31,570 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:31,871 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:32,171 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+[S2] команда створена, брокера немає -> created: OK
+2026-11-27 22:22:32,472 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:32,772 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:33,073 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:33,373 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:33,674 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:33,975 WARNING processor COMMAND_PENDING command_id=cmd-9428e0894ab645d2 (брокер недоступний, повторимо)
+2026-11-27 22:22:34,275 INFO processor MQTT connected to 127.0.0.1:18830
+2026-11-27 22:22:34,278 INFO processor COMMAND_SENT command_id=cmd-9428e0894ab645d2 action=led_on origin=auto:mail_event
+2026-11-27 22:22:34,279 INFO processor ACK command_id=cmd-9428e0894ab645d2 status=applied
+[S2] брокер піднявся -> команда рівно 1 раз, applied, LED=on: OK (отримано команд: 1)
+2026-11-27 22:22:36,291 INFO processor EVENT event_id=6a84d590-6156-4402-80d2-fabd56a4e7c7 device=mailbox-23 value=1 late=False actions=['opened']
+2026-11-27 22:22:37,490 INFO processor MAIL_EVENT device=mailbox-23 event_id=f54adfb7-7b1e-43c2-b802-f43ac12ae194 duration_ms=1202 -> command_id=cmd-249d0cd53eed4a8f
+2026-11-27 22:22:37,491 INFO processor EVENT event_id=f54adfb7-7b1e-43c2-b802-f43ac12ae194 device=mailbox-23 value=0 late=False actions=['mail_event']
+2026-11-27 22:22:37,587 INFO processor COMMAND_SENT command_id=cmd-249d0cd53eed4a8f action=led_on origin=auto:mail_event
+2026-11-27 22:22:37,588 INFO processor ACK command_id=cmd-249d0cd53eed4a8f status=applied
+[S1] подія -> команда -> ACK -> applied: OK (command_id=cmd-249d0cd53eed4a8f)
+2026-11-27 22:22:37,629 INFO processor EVENT event_id=cd36f670-838b-4c1b-8bbf-d1c753f87864 device=mailbox-23 value=1 late=False actions=['opened']
+2026-11-27 22:22:37,629 INFO processor DUPLICATE event_id=cd36f670-838b-4c1b-8bbf-d1c753f87864
+[S1] дубль event_id по MQTT -> один запис: OK
+2026-11-27 22:22:38,630 WARNING processor MQTT disconnected: Normal disconnection (авто-перепідключення)
+ПІДСУМОК: УСПІХ

@@ -1,0 +1,36 @@
+
+=== ЖУРНАЛ ЦИКЛУ (хост-симуляція sketch.ino + реальний обробник) ===
+t=  0.000s  status    qos=1  -> status online
+t=  0.000s  telemetry qos=1  -> accepted ['baseline']
+t= 12.062s  telemetry qos=1  -> accepted ['opened']
+t= 15.058s  telemetry qos=1  -> accepted ['mail_event']
+t= 17.000s  SERVER    -> command cmd-ae711141933645f9
+t= 17.000s  LED       -> ON
+t= 17.000s  ack       qos=1  -> ack_ok cmd-ae711141933645f9
+t= 19.000s  SERVER    -> повтор того самого command_id
+t= 19.000s  ack       qos=1  -> ack_duplicate_ack cmd-ae711141933645f9
+t= 20.050s  telemetry qos=1  -> accepted ['opened']
+t= 20.450s  telemetry qos=1  -> accepted ['short_open_ignored']
+t= 21.000s  SERVER    -> прострочена команда cmd-24b082f895b84239
+t= 21.000s  ack       qos=1  -> ack_ok cmd-24b082f895b84239
+t= 30.000s  telemetry qos=1  -> accepted 2d4f181f-71d3-444d-b115-8581ff767bdb
+t= 60.000s  telemetry qos=1  -> accepted 9408cb99-a2a8-4c03-a51d-adbc2b63ffc0
+
+=== ПЕРЕВІРКИ ===
+[OK ] усі телеметрії прошивки прийняті сервером
+[OK ] брязкіт відсікається: рівно 4 стабільні зміни (open, closed, короткий open, closed)
+[OK ] QoS 1 для телеметрії й ACK
+[OK ] рівно один mail_event (цикл 3 с)
+[OK ] коротке відчинення 400 мс ігнорується
+[OK ] сервер створив одну команду led_on
+[OK ] LED увімкнено рівно один раз (дубль і прострочена не змінили вихід)
+[OK ] три ACK: applied, applied (дубль), expired
+[OK ] ACK після застосування (LED раніше за ACK)
+[OK ] сервер: команда led_on -> applied
+[OK ] сервер: прострочена -> expired
+[OK ] 2 heartbeat за 65 с (інтервал 30 с)
+[OK ] значення часу observed_at має мілісекунди й суфікс Z
+[OK ] seq зростає без пропусків
+[OK ] event_id унікальні
+
+Підсумок: 15/15 перевірок пройдено
