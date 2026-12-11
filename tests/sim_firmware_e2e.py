@@ -7,7 +7,7 @@
   * цикл closed->open->closed >= 1 с дає mail_event і команду led_on;
   * прошивка застосовує команду, а ACK надсилає ПІСЛЯ застосування;
   * повторна команда не виконується вдруге; прострочена не виконується взагалі.
-Це хост-симуляція логіки, а не запуск на Wokwi: доказом маршруту А є запуск у Wokwi (див. docs/EVIDENCE.md).
+Це хост-симуляція логіки, а не запуск на Wokwi: запуск у Wokwi описано в docs/RUN_WINDOWS.md, журнал - docs/evidence/windows/emqx_wokwi_run_30.log.
 """
 from __future__ import annotations
 
