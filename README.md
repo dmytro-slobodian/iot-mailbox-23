@@ -19,7 +19,8 @@ firmware/mailbox_uno/   прошивка Uno: mailbox_uno.ino, mailbox_core.h, s
 firmware/link_test/     найпростіша перевірка зв'язку Uno та ESP-01 у SimulIDE
 firmware/host_tests/    C++-тести ядра прошивки
 server/                 контракт, правило, обробник, сховище, API, вебпанель
-tests/                  тести Python, інтеграційна перевірка з брокером, шлюз net_relay.py
+tests/                  тести Python, протокол T1-T14, інтеграційна перевірка з брокером, шлюз net_relay.py,
+                        scenarios/cloud_run.csv - сценарій прогону через хмару
 deploy/                 встановлення на віртуальну машину Azure
 ```
 
@@ -37,6 +38,7 @@ python -m pip install -r requirements.txt
 
 ```powershell
 python -m unittest discover -s tests -t .
+python -m tests.protocol
 python -m tests.integration_mqtt
 ```
 
@@ -71,6 +73,8 @@ python run_env.py uvicorn server.api:create_app --factory --port 8000
 6. Запустіть шлюз `python run_env.py tests.net_relay --cloud`, відкрийте `mailbox.sim1` у SimulIDE і запустіть симуляцію.
 
 Файли `.env`, `secrets.h` і `.hex` містять паролі, у репозиторій вони не додаються.
+
+Протокол (`tests.protocol`) для кожної перевірки T1-T14 друкує вхідну послідовність, початковий стан, очікуване й фактичне рішення. Послідовність дій прогону через хмару (41 подія: норма, аномалія, обрив, відновлення) описана в [tests/scenarios](tests/scenarios/README.md).
 
 ## Контракт
 
