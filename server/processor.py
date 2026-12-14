@@ -16,9 +16,10 @@ from typing import Callable, Protocol
 
 from .config import Config
 from .contract import (
-    ContractError, new_command, parse_topic, to_iso, topic_for, validate_ack, validate_event,
+    SENSOR_SLOT, ContractError, Event, new_command, parse_topic, time_reply, to_iso, topic_for, validate_ack,
+    validate_event,
 )
-from .policy import PolicyConfig, advance, check_timeout, is_out_of_order
+from .policy import Action, PolicyConfig, advance, check_timeout, is_out_of_order, seq_status
 from .store import Store
 
 log = logging.getLogger("processor")
@@ -27,6 +28,7 @@ UTC = timezone.utc
 
 class Transport(Protocol):
     def publish(self, topic: str, payload: str, qos: int) -> bool: ...
+    def reply(self, topic: str, payload: str) -> None: ...   # QoS 0, без очікування (виклик із callback)
 
 
 class Result:
@@ -66,6 +68,8 @@ class Processor:
                 return self.handle_ack(device, topic, payload, now)
             if kind == "status":
                 return self.handle_status(device, payload, now)
+            if kind == "time_req":
+                return self.handle_time(device, topic, payload, now)
         except Exception:  # одне погане повідомлення не повинно зупиняти обробник
             log.exception("unhandled error topic=%s", topic)
             return Result("error")
@@ -89,29 +93,75 @@ class Processor:
                 log.info("DUPLICATE event_id=%s", ev.event_id)
                 return Result("duplicate", ev.event_id)
 
-            state = self.store.get_state(device)
-            if is_out_of_order(state, ev.observed_at):
-                exc = ContractError("out_of_order", f"{to_iso(ev.observed_at)} <= {to_iso(state.last_observed_at)}")
-                self.store.add_rejection(now, device, topic, "telemetry", exc.reason, exc.detail)
-                log.warning("REJECT topic=%s reason=%s", topic, exc.reason)
-                return Result("rejected", exc.reason)
+            latest = self.store.latest_event(device)
+            last_boot, last_seq = self.store.last_seq(device)
+            order, lost = seq_status(last_boot, last_seq, ev.boot, ev.seq)
+            previous_boot_replay = (order == "restart" and latest is not None
+                                    and to_iso(ev.observed_at) <= latest["observed_at"])
+            if order == "old" or previous_boot_replay:
+                return self._out_of_order(now, device, topic, f"boot={ev.boot} seq={ev.seq} <= {last_boot}/{last_seq}")
+            # Номер отримано (повідомлення не загублене), навіть якщо подію нижче буде відхилено за часом.
+            self.store.set_last_seq(device, ev.boot, ev.seq, now)
+            state = self.store.get_state(device, ev.sensor)
+            if order == "ok" and is_out_of_order(state, ev.observed_at):
+                return self._out_of_order(now, device, topic,
+                                          f"{to_iso(ev.observed_at)} <= {to_iso(state.last_observed_at)}")
 
             late = (now - ev.observed_at).total_seconds() > self.cfg.late_after_s
             self.store.insert_event(ev, now, late)
-            new_state, actions = advance(state, ev.value, ev.observed_at, self.policy)
-            self.store.save_state(device, new_state, now)
+            actions = []
+            # Пропущені вимірювання: по неповних даних подію не формуємо, обидва давачі перебазовуються.
+            if order == "restart":
+                actions.append(Action("device_restart", {"boot": ev.boot}))
+            if lost:
+                actions.append(Action("seq_gap", {"lost": lost, "seq": ev.seq,
+                                                  "expected": ev.seq - lost, "sensor": ev.sensor}))
+            if order == "restart" or lost:
+                self.store.forget_states(device)
+                state = self.store.get_state(device, ev.sensor)
+
+            new_state, rule_actions = advance(state, ev.value, ev.observed_at, self.policy)
+            self.store.save_state(device, ev.sensor, new_state, now)
+            actions += [self._by_sensor(ev.sensor, a) for a in rule_actions]
             for a in actions:
                 if a.kind != "opened":      # "opened" — звичайний перехід, не інцидент
                     self.store.add_incident(device, a.kind, ev.observed_at, ev.event_id, a.detail)
                 if a.kind == "mail_event":
-                    cmd = new_command("led_on", now, self.cfg.command_ttl_s)
-                    self.store.insert_command(device, cmd, "auto:mail_event", ev.event_id)
-                    self.store.set_mail_waiting(device, True, now)
-                    log.info("MAIL_EVENT device=%s event_id=%s duration_ms=%s -> command_id=%s",
-                             device, ev.event_id, a.detail["duration_ms"], cmd["command_id"])
-        log.info("EVENT event_id=%s device=%s value=%s late=%s actions=%s",
-                 ev.event_id, device, ev.value, late, [a.kind for a in actions])
+                    self._on_mail(device, ev, now, a)
+                elif a.kind == "mail_taken":
+                    self._on_taken(device, ev, now)
+        log.info("EVENT event_id=%s device=%s sensor=%s seq=%s value=%s late=%s actions=%s",
+                 ev.event_id, device, ev.sensor, ev.seq, ev.value, late, [a.kind for a in actions])
         return Result("accepted", ev.event_id, actions)
+
+    @staticmethod
+    def _by_sensor(sensor: str, action: Action) -> Action:
+        """Повний цикл на щілині означає «надійшла пошта», на дверцятах видачі — «пошту забрали»."""
+        kind = action.kind
+        if kind == "mail_event" and sensor != SENSOR_SLOT:
+            kind = "mail_taken"
+        return Action(kind, {**action.detail, "sensor": sensor})
+
+    def _on_mail(self, device: str, ev: Event, now: datetime, action: Action) -> None:
+        cmd = new_command("led_on", now, self.cfg.command_ttl_s)
+        self.store.insert_command(device, cmd, "auto:mail_event", ev.event_id)
+        self.store.set_mail_waiting(device, True, now)
+        log.info("MAIL_EVENT device=%s event_id=%s duration_ms=%s -> command_id=%s",
+                 device, ev.event_id, action.detail["duration_ms"], cmd["command_id"])
+
+    def _on_taken(self, device: str, ev: Event, now: datetime) -> None:
+        if not self.store.flags(device)["mail_waiting"]:
+            return                                  # дверцята видачі відкрили, а пошти не було
+        cmd = new_command("led_off", now, self.cfg.command_ttl_s)
+        self.store.insert_command(device, cmd, "auto:mail_taken", ev.event_id)
+        # Пошту забрано фізично; стан світлодіода підтвердить окремий ACK.
+        self.store.set_mail_waiting(device, False, now)
+        log.info("MAIL_TAKEN device=%s event_id=%s -> command_id=%s", device, ev.event_id, cmd["command_id"])
+
+    def _out_of_order(self, now: datetime, device: str, topic: str, detail: str) -> Result:
+        self.store.add_rejection(now, device, topic, "telemetry", "out_of_order", detail)
+        log.warning("REJECT topic=%s reason=out_of_order %s", topic, detail)
+        return Result("rejected", "out_of_order")
 
     # ------------------------------------------------------------------------- ACK
     def handle_ack(self, device: str, topic: str, payload: bytes, now: datetime) -> Result:
@@ -119,7 +169,11 @@ class Processor:
             ack = validate_ack(device, payload)
         except ContractError as exc:
             return self._reject(now, device, topic, "ack", exc)
-        outcome = self.store.apply_ack(ack.command_id, ack.device_id, ack.status, ack.ack_at, now)
+        outcome = self.store.apply_ack(ack, now)
+        if outcome == "actuator_mismatch":
+            with self.store.tx():
+                self.store.add_incident(device, outcome, now, None,
+                                        {"command_id": ack.command_id, "led_state": ack.led_state})
         if outcome != "ok":
             log.warning("ACK %s command_id=%s", outcome, ack.command_id)
             if outcome != "duplicate_ack":
@@ -127,6 +181,15 @@ class Processor:
             return Result("ack_" + outcome, ack.command_id)
         log.info("ACK command_id=%s status=%s", ack.command_id, ack.status)
         return Result("ack_ok", ack.command_id)
+
+    # ------------------------------------------------------------------------ час
+    def handle_time(self, device: str, topic: str, payload: bytes, now: datetime) -> Result:
+        try:
+            body = time_reply(payload, now)
+        except ContractError as exc:
+            return self._reject(now, device, topic, "time_req", exc)
+        self.transport.reply(topic_for(self.cfg.topic_prefix, device, "time"), body)
+        return Result("time")
 
     # ---------------------------------------------------------------------- статус
     def handle_status(self, device: str, payload: bytes, now: datetime) -> Result:
@@ -136,18 +199,26 @@ class Processor:
                                 ContractError("bad_status_payload", text[:20]))
         with self.store.tx():
             prev = self.store.set_online(device, text == "online", now)
-            # Пристрій повернувся (після перезапуску LED вимкнений), а «пошту забрано» ще не підтверджено:
-            # повторюємо останній намір. Якщо користувач уже натиснув «забрано», але ACK ще не дійшов,
-            # led_on знову засвітив би LED, тому в цьому разі повторюємо led_off.
-            if text == "online" and prev is not True and self.store.flags(device)["mail_waiting"]:
-                last = self.store.last_intent(device)
-                taken = (last is not None and last["action"] == "led_off"
-                         and last["status"] in ("created", "sent", "unknown"))
-                cmd = new_command("led_off" if taken else "led_on", now, self.cfg.command_ttl_s)
-                self.store.insert_command(device, cmd, "auto:resync", None)
-                log.info("RESYNC device=%s command_id=%s action=%s", device, cmd["command_id"], cmd["action"])
+            if text == "online" and prev is not True:
+                self._resync(device, now)
         log.info("STATUS device=%s %s", device, text)
         return Result("status", text)
+
+    def _resync(self, device: str, now: datetime) -> None:
+        """Пристрій повернувся: повторюємо останній намір щодо світлодіода, якщо він не підтверджений."""
+        last = self.store.last_intent(device)
+        off_pending = (last is not None and last["action"] == "led_off"
+                       and last["status"] in ("created", "sent", "unknown"))
+        if self.store.flags(device)["mail_waiting"]:
+            # Якщо «забрано» вже натиснуто, але ACK ще не дійшов, led_on знову засвітив би LED.
+            action = "led_off" if off_pending else "led_on"
+        elif off_pending or (last is not None and last["action"] == "led_off" and last["status"] == "expired"):
+            action = "led_off"                      # пошту забрали, а світлодіод про це ще не знає
+        else:
+            return
+        cmd = new_command(action, now, self.cfg.command_ttl_s)
+        self.store.insert_command(device, cmd, "auto:resync", None)
+        log.info("RESYNC device=%s command_id=%s action=%s", device, cmd["command_id"], cmd["action"])
 
     # ------------------------------------------------------------------------ тік
     def tick(self, now: datetime | None = None) -> None:
@@ -157,16 +228,16 @@ class Processor:
         # 1) відчинено задовго (часова умова без нових подій). opened_at записано годинником пристрою,
         #    тому час сервера переводимо в годинник пристрою за зсувом останньої події: інакше відставання
         #    годинника (напр. сповільнена симуляція) давало б хибне попередження одразу після відчинення.
-        for device in self.store.device_ids():
+        for device, sensor in self.store.sensor_keys():
             with self.store.tx():
-                state = self.store.get_state(device)
+                state = self.store.get_state(device, sensor)
                 device_now = now - self.store.clock_offset(device)
                 new_state, actions = check_timeout(state, device_now, self.policy)
                 if actions:
-                    self.store.save_state(device, new_state, now)
+                    self.store.save_state(device, sensor, new_state, now)
                     for a in actions:
-                        self.store.add_incident(device, a.kind, now, None, a.detail)
-                        log.warning("LEFT_OPEN device=%s %s", device, a.detail)
+                        self.store.add_incident(device, a.kind, now, None, {**a.detail, "sensor": sensor})
+                        log.warning("LEFT_OPEN device=%s sensor=%s %s", device, sensor, a.detail)
 
         # 2) команди, що не встигли піти до закінчення терміну, більше не надсилаємо
         self.store.expire_unsent(now)
@@ -194,6 +265,9 @@ class Processor:
 class MqttTransport:
     def __init__(self, client):
         self.client = client
+
+    def reply(self, topic: str, payload: str) -> None:
+        self.client.publish(topic, payload, qos=0)
 
     def publish(self, topic: str, payload: str, qos: int) -> bool:
         if not self.client.is_connected():
@@ -226,7 +300,7 @@ def connect(cfg: Config):
             log.error("MQTT connect failed: %s", reason_code)
             return
         log.info("MQTT connected to %s:%s", cfg.mqtt_host, cfg.mqtt_port)
-        for kind in ("telemetry", "ack", "status"):
+        for kind in ("telemetry", "ack", "status", "time_req"):
             c.subscribe(f"{cfg.topic_prefix}/+/{kind}", qos=1)
 
     def on_disconnect(c, userdata, flags, reason_code, properties):

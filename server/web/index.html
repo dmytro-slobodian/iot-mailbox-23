@@ -37,7 +37,8 @@
 </header>
 <main>
   <div class="grid">
-    <div class="card"><h2>Дверцята</h2><div class="big" id="door">—</div><div class="note" id="doorNote"></div></div>
+    <div class="card"><h2>Щілина для листів (MC-38 №1)</h2><div class="big" id="slot">—</div><div class="note" id="slotNote"></div></div>
+    <div class="card"><h2>Дверцята видачі (MC-38 №2)</h2><div class="big" id="door">—</div><div class="note" id="doorNote"></div></div>
     <div class="card"><h2>Нова пошта</h2><div class="big" id="mail">—</div><div class="note">подій усього: <b id="cnt">0</b></div></div>
     <div class="card"><h2>LED (виконавець)</h2><div class="big" id="led">—</div><div class="note">лише за підтвердженим ACK</div></div>
     <div class="card"><h2>Пристрій</h2><div class="big" id="online">—</div><div class="note" id="lastEv"></div></div>
@@ -55,8 +56,12 @@
     <div class="note">Ключ не зберігається; він потрібен лише для запису.</div>
   </div>
 
+  <div class="card scroll"><h2>Затримки, мс (кожна в межах одного годинника)</h2>
+    <table><thead><tr><th>відрізок</th><th>n</th><th>min</th><th>медіана</th><th>max</th></tr></thead>
+    <tbody id="lat"></tbody></table></div>
+
   <div class="card scroll"><h2>Історія подій (до 30)</h2>
-    <table><thead><tr><th>observed_at (UTC)</th><th>received_at</th><th>значення</th><th>джерело</th><th>seq</th><th>late</th><th>event_id</th></tr></thead>
+    <table><thead><tr><th>observed_at (UTC)</th><th>received_at</th><th>значення</th><th>джерело</th><th>давач</th><th>seq</th><th>late</th><th>event_id</th></tr></thead>
     <tbody id="events"></tbody></table></div>
 
   <div class="grid">
@@ -77,13 +82,20 @@ async function j(url, opt) { const r = await fetch(url, opt); if (!r.ok) throw n
 
 async function refresh() {
   try {
-    const [st, ev, inc, cm] = await Promise.all([
+    const [st, ev, inc, cm, lat] = await Promise.all([
       j(`/api/devices/${DEV}/state`), j(`/api/devices/${DEV}/events?limit=30`),
-      j(`/api/devices/${DEV}/incidents?limit=15`), j(`/api/devices/${DEV}/commands?limit=10`)]);
+      j(`/api/devices/${DEV}/incidents?limit=15`), j(`/api/devices/${DEV}/commands?limit=10`), j(`/api/devices/${DEV}/latency`)]);
     $("origin").textContent = st.data_origin || "—";
     $("upd").textContent = st.server_time;
-    $("door").innerHTML = st.door === "open" ? pill("ВІДЧИНЕНО","warn") : st.door === "closed" ? pill("ЗАЧИНЕНО","ok") : pill("невідомо");
-    $("doorNote").textContent = st.left_open ? "⚠ відчинено занадто довго" : (st.opened_at ? "відчинено з " + st.opened_at : "");
+    for (const name of ["slot", "door"]) {
+      const s = st.sensors[name];
+      $(name).innerHTML = s.door === "open" ? pill("ВІДЧИНЕНО","warn") : s.door === "closed" ? pill("ЗАЧИНЕНО","ok") : pill("невідомо");
+      $(name + "Note").textContent = s.left_open ? "⚠ відчинено занадто довго" : (s.opened_at ? "відчинено з " + s.opened_at : "");
+    }
+    const names = {server_rtt_ms: "команда -> ACK (сервер)", server_total_ms: "подія -> ACK (сервер)",
+                   device_loop_ms: "давач -> світлодіод (millis пристрою)"};
+    $("lat").innerHTML = Object.entries(lat.summary).map(([k, v]) => `<tr><td>${esc(names[k] || k)}</td><td>${v.n}</td>
+      <td>${esc(v.min ?? "")}</td><td>${esc(v.median ?? "")}</td><td>${esc(v.max ?? "")}</td></tr>`).join("");
     $("mail").innerHTML = st.mail_waiting ? pill("є пошта","warn") : pill("немає","ok");
     $("cnt").textContent = st.mail_count;
     $("led").innerHTML = st.led === "on" ? pill("УВІМК.","warn") : st.led === "off" ? pill("ВИМК.","ok") : pill("невідомо","bad");
@@ -94,7 +106,7 @@ async function refresh() {
     $("cmd").innerHTML = c ? `<span class="mono">${esc(c.command_id)}</span> · ${esc(c.action)} · ${pill(c.status, statusCls(c.status))}` +
       (c.status === "unknown" ? ' <span class="note">ACK не отримано до дедлайну — стан невідомий, а не «вимкнено»</span>' : "") : "команд ще не було";
     $("events").innerHTML = ev.slice().reverse().map(e => `<tr><td class="mono">${esc(e.observed_at)}</td><td class="mono">${esc(e.received_at)}</td>
-      <td>${e.value === 1 ? "open (1)" : "closed (0)"} ${esc(e.unit)}</td><td>${esc(e.source)}</td><td>${e.seq}</td><td>${e.late ? "так" : ""}</td><td class="mono">${esc(e.event_id)}</td></tr>`).join("");
+      <td>${e.value === 1 ? "open (1)" : "closed (0)"} ${esc(e.unit)}</td><td>${esc(e.source)}</td><td>${esc(e.sensor)}</td><td>${e.seq}</td><td>${e.late ? "так" : ""}</td><td class="mono">${esc(e.event_id)}</td></tr>`).join("");
     $("inc").innerHTML = inc.map(i => `<tr><td class="mono">${esc(i.at)}</td><td>${esc(i.kind)}</td><td class="mono">${esc(JSON.stringify(i.detail))}</td></tr>`).join("");
     $("cmds").innerHTML = cm.map(x => `<tr><td class="mono">${esc(x.command_id)}</td><td>${esc(x.action)}</td><td>${pill(x.status, statusCls(x.status))}</td><td>${esc(x.origin)}</td></tr>`).join("");
   } catch (e) { $("msg").textContent = "помилка оновлення: " + e.message; }

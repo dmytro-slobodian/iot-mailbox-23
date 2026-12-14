@@ -1,61 +1,84 @@
-# Поштова скринька (варіант 23) — курсова робота «ПЗ інтернету речей», маршрут А (симуляція)
+# Поштова скринька (варіант 23): курсова робота «ПЗ інтернету речей», маршрут А (симуляція)
 
-IoT-система: геркон на дверцятах поштової скриньки → **ESP32 (прошивка C++, симуляція Wokwi)** → MQTT/TLS → **EMQX Cloud** → Python-обробник (валідація, правило, SQLite) → API/панель → команда `led_on/led_off` → ACK.
-
-Правило варіанта: цикл `closed → open → closed` (відчинено ≥ 1 с) = нова подія `mail_event`; LED сигналізує «є пошта», доки користувач не підтвердить «пошту забрано».
+Arduino Uno читає два геркони MC-38: на щілині для листів і на дверцятах видачі. Дані йдуть через Wi-Fi (ESP-01) по MQTT у EMQX Cloud. Сервер у Azure перевіряє повідомлення, застосовує правило, зберігає події в SQLite і повертає команду на світлодіод, а плата відповідає підтвердженням (ACK).
 
 ```
-firmware/wokwi/        sketch.ino, mailbox_core.h, certs.h, secrets.example.h, diagram.json, libraries.txt  ← вставляється у Wokwi
-firmware/host_tests/   C++-тести ядра та хост-симуляція реального sketch.ino
-server/                contract.py, policy.py, store.py, processor.py, api.py, web/index.html
-tests/                 unittest (56 тестів), sim_firmware_e2e.py, integration_mqtt.py
-docs/evidence/        журнали запусків
+Uno + ESP-01 (SimulIDE) --TCP, 127.0.0.1--> шлюз на ПК --TLS 8883--> EMQX Cloud
+                                                                        ^
+                              віртуальна машина Azure: обробник, SQLite, API, панель
+                                                                        ^
+                                                  браузер --HTTPS + пароль--
 ```
 
-## 1. Вимоги
-**Windows:** покрокова інструкція — `docs/RUN_WINDOWS.md` (замість g++ підходить MSVC з Visual Studio).
+Правило: цикл «зачинено → відчинено → зачинено» з відчиненням не менше 1 с. Цикл на щілині означає «є пошта» (`led_on`), цикл на дверцятах означає «пошту забрано» (`led_off`, якщо пошта була).
 
-Python 3.11+, g++ або MSVC (для C++-тестів і симуляцій), обліковий запис [Wokwi](https://wokwi.com) (безкоштовний) і [EMQX Cloud Serverless](https://docs.emqx.com/en/cloud/latest/create/serverless.html) (безкоштовна квота). Версії залежностей — `requirements.txt`.
+## Структура
 
-```bash
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+```
+firmware/mailbox_uno/   прошивка Uno: mailbox_uno.ino, mailbox_core.h, secrets.example.h, схема mailbox.sim1
+firmware/link_test/     найпростіша перевірка зв'язку Uno та ESP-01 у SimulIDE
+firmware/host_tests/    C++-тести ядра прошивки
+server/                 контракт, правило, обробник, сховище, API, вебпанель
+tests/                  тести Python, інтеграційна перевірка з брокером, шлюз net_relay.py
+deploy/                 встановлення на віртуальну машину Azure
+```
+
+## Підготовка
+
+Потрібні Python 3.11+, компілятор C++ (g++ або MSVC), arduino-cli з ядром `arduino:avr`, SimulIDE 2.0, обліковий запис EMQX Cloud Serverless.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-## 2. Перевірка без хмари (відтворює результати з розділу 4 записки)
-```bash
-python -m unittest discover -s tests -t . -v           # 56 тестів: контракт, правило, обробник, API
-(cd firmware/host_tests && g++ -std=c++11 -Wall -Wextra -I../wokwi test_core.cpp -o test_core && ./test_core)   # 178 перевірок ядра прошивки
-python -m tests.sim_firmware_e2e                       # реальний код sketch.ino + реальний обробник, 15 перевірок
-python -m tests.integration_mqtt                       # справжній MQTT-брокер (amqtt), QoS 1, відновлення після простою
-python -m tests.sim_scenario30                         # 45 подій від прошивки у трьох режимах (норма / збій / відновлення), 12 перевірок
+## Перевірка без хмари
+
+```powershell
+python -m unittest discover -s tests -t .
+python -m tests.integration_mqtt
 ```
 
-## 3. Повний запуск: Wokwi + EMQX Cloud
-**3.1 Брокер.** У EMQX Cloud створіть deployment Serverless (Spend Limit $0). Access Control → Authentication → два окремі облікові записи: `mailbox-device` (для ESP32) і `mailbox-server` (для обробника). Права на теми можна обмежити в Authorization (у прототипі не налаштовано). Порт 8883 (TLS).
+Тести ядра прошивки (g++; для MSVC `cl /EHsc /utf-8 /I..\mailbox_uno test_uno_core.cpp`):
 
-**3.2 Сервер.**
 ```bash
-cp config.example.env .env     # підставте MQTT_HOST/USER/PASSWORD, API_KEY (довгий випадковий)
-python run_env.py server.processor                                  # термінал 1: обробник (змінні з .env)
-python run_env.py uvicorn server.api:create_app --factory --port 8000   # термінал 2: API + панель → http://127.0.0.1:8000
+cd firmware/host_tests
+g++ -std=c++11 -Wall -Wextra -I../mailbox_uno test_uno_core.cpp -o test_uno_core && ./test_uno_core
 ```
 
-**3.3 Пристрій у Wokwi.**
-1. wokwi.com → New Project → **ESP32** → Arduino. Замініть `sketch.ino` і `diagram.json` вмістом з `firmware/wokwi/`.
-2. Додайте файли (кнопка «New file»): `mailbox_core.h`, `certs.h`, `libraries.txt` (як є) та `secrets.h` — копія `secrets.example.h` з вашим `MQTT_HOST`, `MQTT_USER=mailbox-device`, паролем.
-3. Якщо Wokwi не підтягне бібліотеку: Library Manager («+») → «MQTT» (автор Joel Gaehwiler, arduino-mqtt). Після першого успішного запуску закріпіть версію в `libraries.txt` (`MQTT@x.y.z`).
-4. Запустіть симуляцію. У Serial Monitor має з'явитись `[mqtt] підключено…`, `[evt] baseline …`.
-5. **Сценарій:** слайдер вправо = «відчинено», вліво = «зачинено». Відчиніть на ≥ 2 с і зачиніть → у панелі з'явиться «є пошта», LED засвітиться (`[cmd] … result=applied`, `[ack] …`). Натисніть «Пошту забрано» (потрібен `API_KEY`) → LED згасне.
+Прошивку збирають з більшим буфером приймання UART:
 
-> Не публікуйте Wokwi-проєкт із `secrets.h` і не вставляйте пароль у скріншоти.
+```powershell
+arduino-cli compile --fqbn arduino:avr:uno --build-property "build.extra_flags=-DSERIAL_RX_BUFFER_SIZE=128" --output-dir build firmware/mailbox_uno
+```
 
-## 4. Контракт (коротко)
-Теми: `pzir/course/mailbox-23/{telemetry|command|ack|status}`. Телеметрія: `schema_version, event_id (UUID), device_id, observed_at (UTC, мс), metric=door_state, value (1 відчинено / 0 зачинено), unit=state, source=simulated, seq`. Команда: `command_id, action, issued_at, expires_at`. ACK: `command_id, device_id, status (applied|rejected|expired), ack_at`. Повні правила — `server/contract.py`.
+Готовий `build/mailbox_uno.ino.hex` скопіюйте в `firmware/mailbox_uno/mailbox_uno.hex`: саме цей файл завантажує схема.
 
-## 5. Обмеження прототипу (чесно)
-* Геркон у Wokwi замінює слайдер: це **змодельований** вхід (`source=simulated`), а не фізичне вимірювання.
-* Кеш `command_id` на ESP32 живе в RAM: після перезапуску повторна команда `led_on/led_off` може виконатися ще раз (виконавець — лише LED, дія ідемпотентна).
-* Вбудований розбір JSON у прошивці — мінімальний (плоский об'єкт, рядки без екранування); формат команди формує наш сервер.
-* Обробник — один процес на SQLite; для кількох екземплярів потрібна СУБД з мережевим доступом.
-* Аутентифікація пристрою — логін/пароль MQTT + перевірка сертифіката брокера; взаємна TLS-автентифікація не реалізована.
+## Запуск із хмарою
+
+1. У EMQX Cloud створіть deployment Serverless і два облікові записи: `mailbox-device` (пристрій) та `mailbox-server` (обробник).
+2. Скопіюйте `config.example.env` у `.env` і впишіть хост, пароль обробника та `API_KEY`.
+3. Скопіюйте `firmware/mailbox_uno/secrets.example.h` у `secrets.h`, задайте `BROKER_USER` і `BROKER_PASS` пристрою.
+4. Розгорніть сервер за інструкцією [deploy/README.md](deploy/README.md) або запустіть локально у двох терміналах:
+
+```powershell
+python run_env.py server.processor
+python run_env.py uvicorn server.api:create_app --factory --port 8000
+```
+
+5. Зберіть прошивку, додавши в `build.extra_flags` ще `-DBROKER_PORT=18831`.
+6. Запустіть шлюз `python run_env.py tests.net_relay --cloud`, відкрийте `mailbox.sim1` у SimulIDE і запустіть симуляцію.
+
+Файли `.env`, `secrets.h` і `.hex` містять паролі, у репозиторій вони не додаються.
+
+## Контракт
+
+Теми `pzir/course/mailbox-23/`: `telemetry`, `command`, `ack`, `status`, `time_req`, `time`. Телеметрія містить `boot` і `seq`, тому сервер помічає втрачені повідомлення й перезапуски плати. Підтвердження містить стан виводу світлодіода і час виконання. Точні правила перевірки: `server/contract.py`.
+
+## Обмеження прототипу
+
+* Пристрій і геркони змодельовані в SimulIDE, фізичні вимірювання не проводились.
+* Модуль ESP-01 у SimulIDE не підтримує TLS, тому на ділянці до шлюзу на тому самому ПК трафік іде без шифрування.
+* Книга команд на платі зберігається в RAM і після перезапуску порожня.
+* Обробник працює одним процесом із базою SQLite.

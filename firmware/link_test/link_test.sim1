@@ -1,0 +1,13 @@
+<circuit version="1.1.0-SR2" rev="1981" stepSize="1000000" stepsPS="1000000" NLsteps="100000" reaStep="1000000" animate="0" >
+
+<item itemtype="Subcircuit" CircId="Uno-1" mainComp="false" Show_id="true" Show_Val="false" Pos="-268,-276" rotation="0" hflip="1" vflip="1" label="Arduino Uno" idLabPos="52,-22" labelrot="0" valLabPos="0,0" valLabRot="0" Logic_Symbol="false">
+<mainCompProps MainCompId="mega328-109" Frequency="16 MHz" Program="link_test.hex" Auto_Load="true" saveEepr="true" MainMcu="true" SerialMon="-1" />
+</item>
+
+<item itemtype="Esp01" CircId="Esp01-2" mainComp="false" Show_id="true" Show_Val="false" Pos="-340,-256" rotation="180" hflip="1" vflip="1" label="ESP-01" idLabPos="20,34" labelrot="180" valLabPos="0,0" valLabRot="0" Baudrate="115200 _Bd" Debug="true" />
+
+<item itemtype="Connector" uid="Connector-3" startpinid="Esp01-2-pin0" endpinid="Uno-1-0" pointList="-304,-248,-288,-248,-288,-260,-260,-260" />
+
+<item itemtype="Connector" uid="Connector-4" startpinid="Uno-1-1" endpinid="Esp01-2-pin1" pointList="-260,-252,-276,-252,-276,-264,-304,-264" />
+
+</circuit>

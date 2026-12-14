@@ -1,3 +1,0 @@
-# Бібліотеки Wokwi (по одній у рядку). Після першого успішного запуску закріпіть версію: MQTT@x.y.z
-# Якщо Wokwi не знайде "MQTT": відкрийте Library Manager (синя кнопка "+") і знайдіть "MQTT" автора Joel Gaehwiler (arduino-mqtt, пошук також за "lwmqtt").
-MQTT

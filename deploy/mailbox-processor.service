@@ -1,0 +1,19 @@
+[Unit]
+Description=Mailbox MQTT processor (variant 23)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mailbox
+WorkingDirectory=/var/lib/mailbox
+Environment=PYTHONPATH=/opt/mailbox
+EnvironmentFile=/etc/mailbox/mailbox.env
+ExecStart=/opt/mailbox/venv/bin/python -m server.processor
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mailbox
+
+[Install]
+WantedBy=multi-user.target

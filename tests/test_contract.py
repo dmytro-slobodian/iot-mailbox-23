@@ -24,7 +24,8 @@ class EventContractTests(unittest.TestCase):
 
     def test_valid_event_roundtrip(self):
         ev = self.v(event_payload(T0, 1, 7))
-        self.assertEqual((ev.device_id, ev.value, ev.unit, ev.metric, ev.seq), (DEV, 1, "state", "door_state", 7))
+        self.assertEqual((ev.device_id, ev.value, ev.unit, ev.metric, ev.seq), (DEV, 1, "state", "contact_state", 7))
+        self.assertEqual((ev.sensor, ev.boot), ("slot", 1))
 
     def test_value_as_text_is_rejected(self):                           # T5
         self.assertEqual(reason_of(self.v, event_payload(T0, value="open")), "bad_value")
@@ -57,7 +58,7 @@ class EventContractTests(unittest.TestCase):
 
     def test_bad_event_id_schema_and_time(self):
         self.assertEqual(reason_of(self.v, event_payload(T0, 1, event_id="abc")), "bad_event_id")
-        self.assertEqual(reason_of(self.v, event_payload(T0, 1, schema_version=2)), "bad_schema_version")
+        self.assertEqual(reason_of(self.v, event_payload(T0, 1, schema_version=1)), "bad_schema_version")
         self.assertEqual(reason_of(self.v, event_payload(T0, 1, observed_at="2026-11-27 20:00:00")), "bad_time")
         self.assertEqual(reason_of(self.v, event_payload(T0, 1, observed_at="2026-13-27T20:00:00Z")), "bad_time")
         self.assertEqual(reason_of(self.v, event_payload(T0, 1, observed_at="2026-11-27T20:00:00+02:00")), "bad_time")
@@ -68,6 +69,12 @@ class EventContractTests(unittest.TestCase):
         fut = event_payload(T0 + timedelta(minutes=5), 1)
         self.assertEqual(reason_of(self.v, fut), "future")
         self.assertEqual(self.v(event_payload(T0 - timedelta(minutes=30), 1)).value, 1)   # старе, але в межах політики
+
+    def test_sensor_boot_and_uptime_validation(self):
+        self.assertEqual(reason_of(self.v, event_payload(T0, 1, sensor="window")), "bad_sensor")
+        self.assertEqual(reason_of(self.v, event_payload(T0, 1, boot=-1)), "bad_boot")
+        self.assertEqual(reason_of(self.v, event_payload(T0, 1, uptime_ms="5")), "bad_uptime_ms")
+        self.assertEqual(self.v(event_payload(T0, 1, sensor="door")).sensor, "door")
 
     def test_seq_validation(self):
         self.assertEqual(reason_of(self.v, event_payload(T0, 1, seq=-1)), "bad_seq")
@@ -83,7 +90,8 @@ class TopicAckCommandTests(unittest.TestCase):
 
     def test_ack_validation(self):
         a = validate_ack(DEV, ack_payload("cmd-1"))
-        self.assertEqual((a.command_id, a.status), ("cmd-1", "applied"))
+        self.assertEqual((a.command_id, a.status, a.led_state), ("cmd-1", "applied", 0))
+        self.assertEqual(reason_of(validate_ack, DEV, ack_payload("cmd-1", led=2)), "bad_led_state")
         self.assertEqual(reason_of(validate_ack, DEV, ack_payload("cmd-1", "done")), "bad_status")
         self.assertEqual(reason_of(validate_ack, DEV, ack_payload("bad id!")), "bad_command_id")
         self.assertEqual(reason_of(validate_ack, "mailbox-98", ack_payload("cmd-1")), "device_mismatch")

@@ -2,7 +2,8 @@
 
 GET  /api/devices/{id}/latest       200 + остання подія | 200 + null | 404 (невідомий пристрій)
 GET  /api/devices/{id}/events       до `limit` (1..100) подій у хронологічному порядку
-GET  /api/devices/{id}/state        поточний стан: двері, пошта, LED/команда, онлайн, джерело даних
+GET  /api/devices/{id}/state        поточний стан: два давачі, пошта, LED/команда, онлайн, джерело даних
+GET  /api/devices/{id}/latency      затримки за виконаними командами (кожна в межах одного годинника)
 GET  /api/devices/{id}/commands     історія команд
 GET  /api/devices/{id}/incidents    mail_event, left_open, short_open_ignored, gap_rebaseline
 POST /api/devices/{id}/commands     створює команду led_on|led_off (потрібен X-API-Key)
@@ -20,7 +21,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from .config import Config
-from .contract import new_command
+from .contract import SENSORS, new_command
+from .latency import latency_report
 from .store import Store
 
 DEVICE_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{2,31}$"
@@ -72,29 +74,41 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     @app.get("/api/devices/{device_id}/state")
     def state(device_id: DeviceId):
         known(device_id)
-        st = store.get_state(device_id)
+        states = {name: store.get_state(device_id, name) for name in SENSORS}
         flags = store.flags(device_id)
         last_cmd = store.last_command(device_id)
-        # Стан LED визначаємо лише за підтвердженою (applied) командою; інакше — "unknown".
+        latest = store.latest_event(device_id)
+        # Стан LED беремо з ACK (фактичний вивід); без підтвердження він "unknown".
         actuator = "unknown"
         if last_cmd and last_cmd["status"] == "applied":
-            actuator = "on" if last_cmd["action"] == "led_on" else "off"
-        elif last_cmd is None:
-            actuator = "off" if store.latest_event(device_id) else "unknown"
+            actuator = "on" if last_cmd["led_state"] == 1 else "off"
+        elif last_cmd is None and latest:
+            actuator = "off"
         return {
             "device_id": device_id,
-            "door": st.door,
-            "opened_at": st.opened_at.isoformat().replace("+00:00", "Z") if st.opened_at else None,
-            "left_open": st.left_open_notified,
-            "mail_count": st.mail_count,
+            "sensors": {
+                name: {
+                    "door": st.door,
+                    "opened_at": st.opened_at.isoformat().replace("+00:00", "Z") if st.opened_at else None,
+                    "left_open": st.left_open_notified,
+                    "cycles": st.mail_count,
+                }
+                for name, st in states.items()
+            },
+            "mail_count": states["slot"].mail_count,
             "mail_waiting": flags["mail_waiting"],
             "device_online": flags["online"],
             "led": actuator,
             "last_command": last_cmd,
-            "latest_event": store.latest_event(device_id),
-            "data_origin": (store.latest_event(device_id) or {}).get("source"),
+            "latest_event": latest,
+            "data_origin": (latest or {}).get("source"),
             "server_time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+
+    @app.get("/api/devices/{device_id}/latency")
+    def latency(device_id: DeviceId, limit: Limit = 100):
+        known(device_id)
+        return latency_report(store, device_id, limit)
 
     @app.post("/api/devices/{device_id}/commands", status_code=202)
     def post_command(device_id: DeviceId, body: CommandIn, x_api_key: Annotated[str | None, Header()] = None):

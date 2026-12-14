@@ -107,10 +107,10 @@ def main() -> int:
     threading.Thread(target=ticker, daemon=True).start()
 
     now = datetime.now(UTC)
-    for off, val in ((-6, 0), (-3, 1), (0, 0)):         # цикл відбувся, поки брокера немає
+    for n, (off, val) in enumerate(((-6, 0), (-3, 1), (0, 0)), 1):   # цикл відбувся, поки брокера немає
         t = now.replace(microsecond=0)
         from datetime import timedelta
-        proc.on_message(f"pzir/course/{DEV}/telemetry", event_payload(t + timedelta(seconds=off), val, 1))
+        proc.on_message(f"pzir/course/{DEV}/telemetry", event_payload(t + timedelta(seconds=off), val, n))
     time.sleep(1.0)
     pending = [c for c in store.commands(DEV, 10) if c["status"] == "created"]
     ok = len(pending) == 1
@@ -130,7 +130,7 @@ def main() -> int:
 
     # ---- S1: повний цикл через мережу
     dev.commands.clear()
-    base_seq = 10
+    base_seq = 4                                        # після трьох подій S2
     dev.send_event(1, base_seq)
     time.sleep(1.2)
     dev.send_event(0, base_seq + 1)

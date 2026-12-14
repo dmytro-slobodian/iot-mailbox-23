@@ -45,7 +45,7 @@ class ApiTests(unittest.TestCase):
         self.feed(10, 1, 2)
         self.feed(14, 0, 3)
         st = self.api.get(f"/api/devices/{DEV}/state").json()
-        self.assertEqual((st["door"], st["mail_waiting"], st["mail_count"], st["data_origin"]),
+        self.assertEqual((st["sensors"]["slot"]["door"], st["mail_waiting"], st["mail_count"], st["data_origin"]),
                          ("closed", True, 1, "simulated"))
         self.assertEqual(st["led"], "unknown")                             # LED не підтверджено ACK
 

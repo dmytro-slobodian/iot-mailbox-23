@@ -7,6 +7,7 @@ import unittest
 import uuid
 from datetime import timedelta
 
+from server.contract import to_iso
 from server.processor import Processor
 from tests.helpers import (
     DEV, T0, TOPIC_A, TOPIC_S, TOPIC_T, FakeAgent, FakeTransport, ack_payload, cleanup, event_payload, make_client,
@@ -58,7 +59,7 @@ class MailCycleTests(ProcessorBase):
         res = self.feed(100.5, 0)                                         # 500 мс < межі 1000 мс
         self.assertEqual([a.kind for a in res.actions], ["short_open_ignored"])
         self.assertEqual(self.commands(), [])
-        self.assertEqual(self.store.get_state(DEV).mail_count, 0)
+        self.assertEqual(self.store.get_state(DEV, "slot").mail_count, 0)
 
     def test_T3_full_loop_with_agent_ack_then_led_off(self):
         agent = FakeAgent()
@@ -88,21 +89,21 @@ class MailCycleTests(ProcessorBase):
         eid = str(uuid.uuid4())
         t = T0 + timedelta(seconds=13)
         self.clock.now = t
-        payload = event_payload(t, 0, 99, event_id=eid)
+        payload = event_payload(t, 0, 3, event_id=eid)
         first = self.proc.on_message(TOPIC_T, payload)
         again = self.proc.on_message(TOPIC_T, payload)                    # повторна доставка QoS 1
         self.assertEqual((first.outcome, again.outcome), ("accepted", "duplicate"))
         self.assertEqual(self.store.count_events(DEV), 3)
         self.assertEqual(len(self.commands()), 1)
-        self.assertEqual(self.store.get_state(DEV).mail_count, 1)
+        self.assertEqual(self.store.get_state(DEV, "slot").mail_count, 1)
 
     def test_T5_invalid_payload_is_rejected_and_state_unchanged(self):
         self.feed(0, 0)
-        before = self.store.get_state(DEV)
+        before = self.store.get_state(DEV, "slot")
         self.clock.now = T0 + timedelta(seconds=1)
         res = self.proc.on_message(TOPIC_T, event_payload(self.clock.now, value="open"))
         self.assertEqual((res.outcome, res.detail), ("rejected", "bad_value"))
-        self.assertEqual(self.store.get_state(DEV), before)
+        self.assertEqual(self.store.get_state(DEV, "slot"), before)
         self.assertEqual(self.store.count_events(DEV), 1)
         self.assertEqual(self.store.rejections()[0]["reason"], "bad_value")
 
@@ -147,12 +148,12 @@ class CommandLifecycleTests(ProcessorBase):
         self.clock.advance(30)
         self.proc.tick()
         self.assertEqual(self.store.get_command(body["command_id"])["status"], "unknown")
-        self.assertEqual(self.proc.on_message(TOPIC_A, ack_payload(body["command_id"], t=self.clock.now)).outcome, "ack_ok")
+        self.assertEqual(self.proc.on_message(TOPIC_A, ack_payload(body["command_id"], t=self.clock.now, led=1)).outcome, "ack_ok")
         self.assertEqual(self.store.get_command(body["command_id"])["status"], "applied")
 
     def test_duplicate_ack_is_idempotent_and_unknown_command_rejected(self):
         body = self._one_command()
-        a = ack_payload(body["command_id"], t=self.clock.now)
+        a = ack_payload(body["command_id"], t=self.clock.now, led=1)
         self.assertEqual(self.proc.on_message(TOPIC_A, a).outcome, "ack_ok")
         self.assertEqual(self.proc.on_message(TOPIC_A, a).outcome, "ack_duplicate_ack")
         self.assertEqual(self.proc.on_message(TOPIC_A, ack_payload("cmd-doesnotexist")).outcome, "ack_unknown_command")
@@ -183,6 +184,116 @@ class CommandLifecycleTests(ProcessorBase):
         res = proc2.on_message("pzir/course/mailbox-98/ack", ack_payload(body["command_id"], device="mailbox-98"))
         self.assertEqual(res.outcome, "ack_device_mismatch")
         self.assertEqual(self.store.get_command(body["command_id"])["status"], "sent")
+
+
+class TwoSensorTests(ProcessorBase):
+    def setUp(self):
+        super().setUp()
+        self.agent = FakeAgent()
+
+    def cycle(self, start_s: float, sensor: str):
+        self.feed(start_s, 1, sensor=sensor)
+        return self.feed(start_s + 3, 0, sensor=sensor)
+
+    def deliver(self):
+        """Відправляє команди пристрою-двійнику й повертає його ACK обробнику."""
+        n = len(self.tr.sent)
+        self.proc.tick()
+        for _, body, _ in self.tr.sent[n:]:
+            self.proc.on_message(TOPIC_A, self.agent.on_command(json.dumps(body), self.clock.now))
+
+    def kinds(self):
+        return [i["kind"] for i in reversed(self.store.incidents(DEV, 50))]
+
+    def test_slot_reports_mail_and_door_reports_pickup(self):
+        self.cycle(10, "slot")
+        self.deliver()
+        self.assertTrue(self.agent.led)
+        res = self.cycle(30, "door")
+        self.assertEqual([a.kind for a in res.actions], ["mail_taken"])
+        self.assertFalse(self.store.flags(DEV)["mail_waiting"])
+        self.deliver()
+        self.assertFalse(self.agent.led)
+        self.assertEqual([(c["action"], c["origin"]) for c in reversed(self.commands())],
+                         [("led_on", "auto:mail_event"), ("led_off", "auto:mail_taken")])
+        self.assertEqual(self.store.get_state(DEV, "slot").mail_count, 1)
+        self.assertEqual(self.store.get_state(DEV, "door").mail_count, 1)
+
+    def test_door_cycle_without_mail_creates_no_command(self):
+        res = self.cycle(10, "door")
+        self.assertEqual([a.kind for a in res.actions], ["mail_taken"])
+        self.assertEqual(self.commands(), [])
+
+    def test_sensors_keep_independent_state(self):
+        self.feed(10, 1, sensor="slot")
+        res = self.feed(12, 0, sensor="door")                       # інший давач не завершує цикл щілини
+        self.assertEqual([a.kind for a in res.actions], ["baseline"])
+        res = self.feed(14, 0, sensor="slot")
+        self.assertEqual([a.kind for a in res.actions], ["mail_event"])
+
+    def test_lost_message_inside_cycle_does_not_invent_mail(self):
+        self.feed(0, 0)
+        self.feed(10, 1)
+        self.seq += 1                                                # одне повідомлення загублено
+        res = self.feed(14, 0)
+        self.assertEqual([a.kind for a in res.actions], ["seq_gap", "baseline"])
+        self.assertEqual(res.actions[0].detail["lost"], 1)
+        self.assertEqual(self.commands(), [])
+        self.assertEqual(self.store.get_state(DEV, "slot").door, "closed")
+
+    def test_lost_message_also_forgets_the_other_sensor(self):
+        self.feed(10, 1, sensor="door")
+        self.seq += 1
+        self.feed(14, 0, sensor="slot")
+        self.assertEqual(self.store.get_state(DEV, "door").door, "unknown")
+
+    def test_device_restart_rebaselines_instead_of_gap(self):
+        self.feed(0, 0)
+        self.feed(10, 1)
+        self.seq = 0                                                 # новий запуск: seq знову з 1
+        res = self.feed(20, 0, boot=2)
+        self.assertEqual([a.kind for a in res.actions], ["device_restart", "baseline"])
+        self.assertEqual(self.commands(), [])
+
+    def test_repeated_seq_with_new_event_id_is_rejected(self):
+        self.feed(0, 0)
+        self.clock.now = T0 + timedelta(seconds=5)
+        res = self.proc.on_message(TOPIC_T, event_payload(self.clock.now, 1, 1))
+        self.assertEqual((res.outcome, res.detail), ("rejected", "out_of_order"))
+
+    def test_resync_turns_led_off_if_pickup_command_was_lost(self):
+        self.proc.on_message(TOPIC_S, b"online")
+        self.cycle(10, "slot")
+        self.deliver()
+        self.proc.on_message(TOPIC_S, b"offline")
+        self.tr.up = False
+        self.cycle(30, "door")
+        self.clock.advance(20)                                       # led_off прострочилась, не відправившись
+        self.proc.tick()
+        self.proc.on_message(TOPIC_S, b"online")
+        self.assertEqual((self.commands()[0]["action"], self.commands()[0]["origin"]), ("led_off", "auto:resync"))
+
+    def test_ack_with_wrong_led_state_is_reported(self):
+        self.cycle(10, "slot")
+        self.proc.tick()
+        cid = self.tr.sent[-1][1]["command_id"]
+        res = self.proc.on_message(TOPIC_A, ack_payload(cid, t=self.clock.now, led=0))
+        self.assertEqual(res.outcome, "ack_actuator_mismatch")
+        self.assertIn("actuator_mismatch", self.kinds())
+        api = make_client(self, self.cfg)
+        self.assertEqual(api.get(f"/api/devices/{DEV}/state").json()["led"], "off")
+
+    def test_latency_uses_one_clock_per_segment(self):
+        self.feed(0, 0)
+        self.mail_cycle(10)                                          # зачинено на T0+13
+        self.proc.tick()
+        cid = self.tr.sent[-1][1]["command_id"]
+        self.clock.now = T0 + timedelta(seconds=14)                  # сервер отримує ACK через 1 с
+        executed = T0 + timedelta(seconds=13, milliseconds=800)      # пристрій виконав через 800 мс
+        self.proc.on_message(TOPIC_A, ack_payload(cid, t=executed, led=1))
+        api = make_client(self, self.cfg)
+        row = api.get(f"/api/devices/{DEV}/latency").json()["commands"][0]
+        self.assertEqual((row["server_rtt_ms"], row["server_total_ms"], row["device_loop_ms"]), (1000, 1000, 800))
 
 
 class ResilienceTests(ProcessorBase):
@@ -227,7 +338,7 @@ class ResilienceTests(ProcessorBase):
         self.clock.now = T0 + timedelta(seconds=11)
         res = self.proc.on_message(TOPIC_T, event_payload(T0 + timedelta(seconds=5), 0, 3))
         self.assertEqual((res.outcome, res.detail), ("rejected", "out_of_order"))
-        self.assertEqual(self.store.get_state(DEV).door, "open")
+        self.assertEqual(self.store.get_state(DEV, "slot").door, "open")
 
     def test_T10_restart_restores_state_and_finishes_cycle(self):
         self.feed(0, 0)
@@ -239,7 +350,7 @@ class ResilienceTests(ProcessorBase):
         self.proc = Processor(self.cfg, self.store, self.tr, self.clock)
         res = self.feed(14, 0)                                             # ...зачинено вже після рестарту
         self.assertEqual([a.kind for a in res.actions], ["mail_event"])
-        self.assertEqual(self.store.get_state(DEV).mail_count, 1)
+        self.assertEqual(self.store.get_state(DEV, "slot").mail_count, 1)
         self.assertEqual(self.store.count_events(DEV), 3)
 
     def test_left_open_timer_raises_incident_once_without_new_events(self):
@@ -338,6 +449,20 @@ class ResilienceTests(ProcessorBase):
         self.proc.on_message(TOPIC_A, ack_payload(off_id, t=self.clock.now))
         self.assertEqual(self.store.get_command(off_id)["status"], "applied")
         self.assertTrue(self.store.flags(DEV)["mail_waiting"])
+
+
+class TimeSyncTests(ProcessorBase):
+    def test_time_request_is_answered_with_server_utc(self):
+        res = self.proc.on_message(f"pzir/course/{DEV}/time_req", b'{"t0":1234}')
+        self.assertEqual(res.outcome, "time")
+        topic, body = self.tr.replies[0]
+        self.assertEqual(topic, f"pzir/course/{DEV}/time")
+        self.assertEqual(body, {"t0": 1234, "utc": to_iso(self.clock.now)})
+
+    def test_bad_time_request_is_rejected(self):
+        res = self.proc.on_message(f"pzir/course/{DEV}/time_req", b'{"t0":-1}')
+        self.assertEqual(res.outcome, "rejected")
+        self.assertEqual(self.tr.replies, [])
 
 
 if __name__ == "__main__":

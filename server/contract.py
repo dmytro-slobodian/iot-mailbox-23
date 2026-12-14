@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 UTC = timezone.utc
 
 MAX_PAYLOAD_BYTES = 1024
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 DEVICE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,31}$")
 COMMAND_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -23,17 +23,24 @@ UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
 
-EVENT_KEYS = frozenset(
-    {"schema_version", "event_id", "device_id", "observed_at", "metric", "value", "unit", "source", "seq"}
+EVENT_KEYS = frozenset({
+    "schema_version", "event_id", "device_id", "sensor", "observed_at", "metric", "value", "unit", "source",
+    "boot", "seq", "uptime_ms",
+})
+ACK_KEYS = frozenset(
+    {"command_id", "device_id", "status", "boot", "executed_at", "executed_uptime_ms", "led_state"}
 )
-ACK_KEYS = frozenset({"command_id", "device_id", "status", "ack_at"})
 
-ALLOWED_METRIC = "door_state"      # value: 1 = відчинено (open), 0 = зачинено (closed)
+# Два геркони MC-38: на щілині для листів (пошта надійшла) і на дверцятах видачі (пошту забрали).
+SENSOR_SLOT, SENSOR_DOOR = "slot", "door"
+SENSORS = (SENSOR_SLOT, SENSOR_DOOR)
+
+ALLOWED_METRIC = "contact_state"   # value: 1 = відчинено (open), 0 = зачинено (closed)
 ALLOWED_UNIT = "state"
 ALLOWED_SOURCES = frozenset({"simulated", "sensor"})
 ALLOWED_ACTIONS = frozenset({"led_on", "led_off"})
 ALLOWED_ACK_STATUS = frozenset({"applied", "rejected", "expired"})
-TOPIC_KINDS = ("telemetry", "ack", "status", "command")
+TOPIC_KINDS = ("telemetry", "ack", "status", "command", "time_req", "time")
 
 
 class ContractError(Exception):
@@ -54,7 +61,10 @@ class Event:
     value: int
     unit: str
     source: str
-    seq: int
+    sensor: str
+    boot: int          # ідентифікатор запуску: час першої синхронізації годинника пристрою
+    seq: int           # наскрізний номер повідомлення в межах одного запуску
+    uptime_ms: int     # millis() у момент вимірювання
 
 
 @dataclass(frozen=True)
@@ -62,7 +72,10 @@ class Ack:
     command_id: str
     device_id: str
     status: str
-    ack_at: datetime
+    boot: int
+    executed_at: datetime       # момент виконання команди, а не відправлення ACK
+    executed_uptime_ms: int     # millis() у момент виконання
+    led_state: int              # фактичний стан виводу (digitalRead) після виконання
 
 
 # --------------------------------------------------------------------------- час
@@ -130,6 +143,13 @@ def _is_int(v: object) -> bool:
     return type(v) is int  # bool і float відхиляються навмисно
 
 
+def _uint32(data: dict, field: str) -> int:
+    v = data[field]
+    if not _is_int(v) or not 0 <= v <= 0xFFFFFFFF:
+        raise ContractError(f"bad_{field}", repr(v)[:40])
+    return v
+
+
 # -------------------------------------------------------------------- телеметрія
 
 def validate_event(
@@ -173,9 +193,10 @@ def validate_event(
         raise ContractError("bad_unit", repr(data["unit"])[:40])
     if data["source"] not in ALLOWED_SOURCES:
         raise ContractError("bad_source", repr(data["source"])[:40])
-    seq = data["seq"]
-    if not _is_int(seq) or not 0 <= seq <= 0xFFFFFFFF:
-        raise ContractError("bad_seq", repr(seq)[:40])
+    sensor = data["sensor"]
+    if sensor not in SENSORS:
+        raise ContractError("bad_sensor", repr(sensor)[:40])
+    boot, seq, uptime_ms = _uint32(data, "boot"), _uint32(data, "seq"), _uint32(data, "uptime_ms")
 
     age = (now - observed_at).total_seconds()
     if age > reject_after_s:
@@ -183,7 +204,8 @@ def validate_event(
     if -age > future_skew_s:
         raise ContractError("future", f"ahead={-age:.0f}s")
 
-    return Event(event_id, device_id, observed_at, ALLOWED_METRIC, value, ALLOWED_UNIT, data["source"], seq)
+    return Event(event_id, device_id, observed_at, ALLOWED_METRIC, value, ALLOWED_UNIT, data["source"],
+                 sensor, boot, seq, uptime_ms)
 
 
 # --------------------------------------------------------------------------- ACK
@@ -207,7 +229,21 @@ def validate_ack(topic_device: str, payload: bytes) -> Ack:
         raise ContractError("device_mismatch", f"topic={topic_device} payload={device_id}")
     if data["status"] not in ALLOWED_ACK_STATUS:
         raise ContractError("bad_status", repr(data["status"])[:40])
-    return Ack(cid, device_id, data["status"], parse_utc(data["ack_at"], "ack_at"))
+    led_state = data["led_state"]
+    if not _is_int(led_state) or led_state not in (0, 1):
+        raise ContractError("bad_led_state", repr(led_state)[:40])
+    return Ack(cid, device_id, data["status"], _uint32(data, "boot"),
+               parse_utc(data["executed_at"], "executed_at"), _uint32(data, "executed_uptime_ms"), led_state)
+
+
+# ------------------------------------------------------------------------- час для пристрою
+
+def time_reply(payload: bytes, now: datetime) -> str:
+    """ESP-01 не дає пристрою часу: на запит {"t0": millis} сервер повертає t0 і свій UTC."""
+    data = load_object(payload)
+    if set(data) != {"t0"}:
+        raise ContractError("bad_time_request")
+    return json.dumps({"t0": _uint32(data, "t0"), "utc": to_iso(now)}, separators=(",", ":"))
 
 
 # ------------------------------------------------------------------------ команда

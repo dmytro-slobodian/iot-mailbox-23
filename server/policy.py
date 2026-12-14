@@ -7,6 +7,9 @@
   * пауза між подіями довша за gap_limit_s -> стан невідомий: перебазування без події,
     бо "пропущені події не рахуються як нормальні".
 Однакові послідовні значення (heartbeat) подією не є.
+
+Правило застосовується окремо до кожного з двох давачів. Пропуски повідомлень виявляються
+за полями boot і seq (seq_status): якщо номер пропущено, стан обох давачів вважається невідомим.
 """
 from __future__ import annotations
 
@@ -36,6 +39,21 @@ class DoorState:
 class Action(NamedTuple):
     kind: str            # baseline | opened | mail_event | short_open_ignored | gap_rebaseline | left_open
     detail: dict
+
+
+def seq_status(last_boot: int | None, last_seq: int | None, boot: int, seq: int) -> tuple[str, int]:
+    """Порівнює номер повідомлення з попереднім. Повертає (first|restart|ok|gap|old, скільки втрачено).
+
+    seq починається з 1 після кожного запуску, тому для first/restart втрачено seq-1 повідомлень.
+    """
+    if last_boot is None or last_seq is None:
+        return "first", 0
+    if boot != last_boot:
+        return "restart", max(seq - 1, 0)
+    if seq <= last_seq:
+        return "old", 0
+    lost = seq - last_seq - 1
+    return ("gap", lost) if lost else ("ok", 0)
 
 
 def is_out_of_order(state: DoorState, observed_at: datetime) -> bool:

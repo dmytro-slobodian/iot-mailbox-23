@@ -1,7 +1,7 @@
 """Спільні тестові допоміжні засоби.
 
 УВАГА: FakeAgent і FakeTransport — тестові двійники. Вони перевіряють логіку обробника,
-але НЕ є джерелом доказів маршруту А: справжню телеметрію генерує прошивка у Wokwi.
+але НЕ є джерелом доказів маршруту А: справжню телеметрію генерує прошивка Arduino Uno у SimulIDE.
 """
 from __future__ import annotations
 
@@ -40,6 +40,10 @@ class FakeTransport:
     def __init__(self):
         self.sent: list[tuple[str, dict, int]] = []
         self.up = True
+        self.replies: list[tuple[str, dict]] = []
+
+    def reply(self, topic: str, payload: str) -> None:
+        self.replies.append((topic, json.loads(payload)))
 
     def publish(self, topic: str, payload: str, qos: int) -> bool:
         if not self.up:
@@ -48,14 +52,22 @@ class FakeTransport:
         return True
 
 
+def uptime_ms(t: datetime) -> int:
+    """millis() двійника пристрою: відлік від запуску за добу до T0."""
+    return int((t - T0).total_seconds() * 1000) + 86_400_000
+
+
 def event_payload(t: datetime, value: int, seq: int = 0, *, device: str = DEV, event_id: str | None = None,
-                  **over) -> bytes:
+                  sensor: str = "slot", boot: int = 1, **over) -> bytes:
     body = {
-        "schema_version": 1,
+        "schema_version": 2,
+        "sensor": sensor,
+        "boot": boot,
+        "uptime_ms": uptime_ms(t),
         "event_id": event_id or str(uuid.uuid4()),
         "device_id": device,
         "observed_at": to_iso(t),
-        "metric": "door_state",
+        "metric": "contact_state",
         "value": value,
         "unit": "state",
         "source": "simulated",
@@ -65,12 +77,14 @@ def event_payload(t: datetime, value: int, seq: int = 0, *, device: str = DEV, e
     return json.dumps(body).encode()
 
 
-def ack_payload(command_id: str, status: str = "applied", *, device: str = DEV, t: datetime = T0) -> bytes:
-    return json.dumps({"command_id": command_id, "device_id": device, "status": status, "ack_at": to_iso(t)}).encode()
+def ack_payload(command_id: str, status: str = "applied", *, device: str = DEV, t: datetime = T0,
+                led: int = 0, boot: int = 1) -> bytes:
+    return json.dumps({"command_id": command_id, "device_id": device, "status": status, "boot": boot,
+                       "executed_at": to_iso(t), "executed_uptime_ms": uptime_ms(t), "led_state": led}).encode()
 
 
 class FakeAgent:
-    """Двійник агента на ESP32: перевіряє термін дії, не виконує повторно, ACK після застосування."""
+    """Двійник агента на пристрої: перевіряє термін дії, не виконує повторно, ACK після застосування."""
 
     def __init__(self, device: str = DEV):
         self.device = device
@@ -81,7 +95,7 @@ class FakeAgent:
         cmd = json.loads(payload)
         cid = cmd["command_id"]
         if cid in self.cache:                      # дубль: повертаємо попередній результат
-            return ack_payload(cid, self.cache[cid], device=self.device, t=now)
+            return ack_payload(cid, self.cache[cid], device=self.device, t=now, led=int(self.led))
         expires = datetime.strptime(cmd["expires_at"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC)
         if now > expires:
             status = "expired"
@@ -91,7 +105,7 @@ class FakeAgent:
         else:
             status = "rejected"
         self.cache[cid] = status
-        return ack_payload(cid, status, device=self.device, t=now)   # ...потім ACK
+        return ack_payload(cid, status, device=self.device, t=now, led=int(self.led))   # ...потім ACK
 
 
 def make_env(**cfg_over):

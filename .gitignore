@@ -16,3 +16,7 @@ report/*.docx
 docs/screenshots/
 docs/diagrams/
 report/
+
+# прошивка з паролями та ключі
+*.hex
+*.pem

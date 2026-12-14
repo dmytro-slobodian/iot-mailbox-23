@@ -2,7 +2,9 @@
 import unittest
 from datetime import timedelta
 
-from server.policy import CLOSED, OPEN, UNKNOWN, DoorState, PolicyConfig, advance, check_timeout, is_out_of_order
+from server.policy import (
+    CLOSED, OPEN, UNKNOWN, DoorState, PolicyConfig, advance, check_timeout, is_out_of_order, seq_status,
+)
 from tests.helpers import T0
 
 CFG = PolicyConfig(min_open_ms=1000, max_open_s=60, gap_limit_s=120)
@@ -82,6 +84,14 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(st.door, OPEN)
         _, acts2 = advance(st, 0, T0 + timedelta(seconds=5), CFG)
         self.assertEqual(kinds(acts2), ["mail_event"])                    # тривалість — від першого спостереження
+
+    def test_seq_status_finds_lost_messages(self):
+        self.assertEqual(seq_status(None, None, 1, 5), ("first", 0))
+        self.assertEqual(seq_status(1, 5, 1, 6), ("ok", 0))
+        self.assertEqual(seq_status(1, 5, 1, 9), ("gap", 3))
+        self.assertEqual(seq_status(1, 5, 1, 5), ("old", 0))
+        self.assertEqual(seq_status(1, 5, 2, 1), ("restart", 0))
+        self.assertEqual(seq_status(1, 5, 2, 3), ("restart", 2))       # перші повідомлення запуску загублено
 
     def test_out_of_order_detection(self):
         st, _ = run([(0, 0), (10, 1)])
